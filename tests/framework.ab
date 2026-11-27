@@ -6,6 +6,7 @@ import "../src/observability.ab"
 import "../src/rpc.ab"
 import "../src/health.ab"
 import "abla/http"
+import "abla/text"
 
 fun traceGlobal(context: WebContext, next: WebNext): HttpResponse {
     webResponseHeader(next.run(context), "X-Global", "yes")
@@ -238,7 +239,7 @@ fun main: int {
         updated.status == 200 && updated.body == "9:user-7:Andre:3:true" &&
         session.status == 200 &&
         session.body == "session-good:session-user" &&
-        ready.status == 200 && ready.body != "" &&
+        ready.status == 200 && ready.body == "{\"ok\":true,\"status\":\"ready\"}" && detailedReady() &&
         fastAppResponse.status == 200 && fastAppResponse.body == "19" &&
         fast.status == 200 && fast.body == "17" &&
         fastHead.status == 200 && fastHead.body == "" &&
@@ -247,4 +248,12 @@ fun main: int {
         scopedRejected.status == 401 &&
         csrfRejected.status == 403 &&
         csrfRejected.header("X-Request-Id") == "request-16") 42 else 1
+}
+
+// /ready lists the checks and their detail text only for a registry made with detailed = true.
+fun detailedReady(): bool {
+    val detailed = webHealthRegistry(true)
+    detailed.add("database", databaseReady)
+    val body = detailed.ready(WebContext(httpGet("/health/ready"), null)).body
+    body.contains("database") && body.contains("connected")
 }

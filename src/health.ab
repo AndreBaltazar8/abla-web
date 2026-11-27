@@ -9,7 +9,9 @@ class WebHealthCheck(
     val check: () -> WebHealthResult
 )
 
-class WebHealthRegistry(val checks: array<WebHealthCheck>)
+// `detailed`: /ready lists each check with its detail text. Off by default: a check's detail (a host, an error) is for operators, and
+// /ready is often reachable by anyone (a loopback peer is no sign of an operator behind a reverse proxy), so it reports only the status.
+class WebHealthRegistry(val checks: array<WebHealthCheck>, val detailed: bool = false)
 
 fun webHealthy(detail: string = "ok"): WebHealthResult =
     WebHealthResult(true, detail)
@@ -17,7 +19,7 @@ fun webHealthy(detail: string = "ok"): WebHealthResult =
 fun webUnhealthy(detail: string): WebHealthResult =
     WebHealthResult(false, detail)
 
-fun webHealthRegistry(): WebHealthRegistry = WebHealthRegistry([])
+fun webHealthRegistry(detailed: bool = false): WebHealthRegistry = WebHealthRegistry([], detailed)
 
 fun WebHealthRegistry.add(
     name: string,
@@ -46,6 +48,10 @@ fun WebHealthRegistry.ready(context: WebContext): HttpResponse {
         ))
         index = index + 1
     }
+    if (!this.detailed) return webJson(jsonStringify(jsonObject(
+        ["ok", "status"],
+        [jsonBoolean(healthy), jsonString(if (healthy) "ready" else "unavailable")]
+    )), if (healthy) 200 else 503)
     webJson(jsonStringify(jsonObject(
         ["ok", "status", "checks"],
         [jsonBoolean(healthy),
