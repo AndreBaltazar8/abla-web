@@ -123,8 +123,25 @@ private fun jsonLocalChecks(): bool {
 
 val jsonLocalsAtCompileTime = #jsonLocalChecks()
 
+// webCookieHeader writes a cookie only from a token name and cookie-octet value: a value from input with ";" (an attribute), CR LF (a header),
+// space, quote, comma or backslash, a bad name, an unknown SameSite or SameSite=None without Secure gives "" (no cookie).
+private fun cookieHeaderChecks(): bool {
+    if (webCookieHeader("session", "abc123") != "session=abc123; Path=/; HttpOnly; SameSite=Lax; Max-Age=2592000; Secure") return false
+    if (webCookieHeader("theme", "dark", 60, false, "Strict") != "theme=dark; Path=/; HttpOnly; SameSite=Strict; Max-Age=60") return false
+    if (webCookieHeader("id", "a-b.c_d~e!#$%&'*+/:<=>?@[]^`{|}") == "") return false
+    if (webCookieHeader("x", "", 0, true, "None") != "x=; Path=/; HttpOnly; SameSite=None; Max-Age=0; Secure") return false
+    for (value in ["a; Domain=evil.example", "a\r\nSet-Cookie: admin=1", "a b", "\"quoted\"", "a,b", "a\\b", "a\u0000"]) {
+        if (webCookieHeader("session", value) != "") return false
+    }
+    for (name in ["", "a b", "a=b", "a;b", "a\r\nb"]) {
+        if (webCookieHeader(name, "v") != "") return false
+    }
+    webCookieHeader("s", "v", 60, true, "Lax; Domain=evil.example") == "" && webCookieHeader("s", "v", 60, false, "None") == ""
+}
+
 fun main: int {
     if (!jsonLocalsAtCompileTime || !jsonLocalChecks()) return 2
+    if (!cookieHeaderChecks()) return 3
     val app = webApp()
     app.use(webMiddleware("trace-global", traceGlobal))
     app.use(webRequestIdentity(requestIdentity))

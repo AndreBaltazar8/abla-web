@@ -183,6 +183,31 @@ fun webCookie(header: string, name: string): string {
     result
 }
 
+// A cookie name: a token (RFC 6265 4.1.1, RFC 9110 5.6.2).
+fun webCookieNameValid(name: string): bool {
+    if (name.size == 0) return false
+    for (byte in name) {
+        val token = (byte >= 97 && byte <= 122) || (byte >= 65 && byte <= 90) || (byte >= 48 && byte <= 57) ||
+            byte == 45 || byte == 33 || (byte >= 35 && byte <= 39) || byte == 42 || byte == 43 ||
+            byte == 46 || (byte >= 94 && byte <= 96) || byte == 124 || byte == 126
+        if (!token) return false
+    }
+    true
+}
+
+// A cookie value: cookie-octets only (RFC 6265 4.1.1: printable ASCII but space, DQUOTE, comma, semicolon and backslash), so it can
+// neither end the value early and add an attribute ("; Domain=...") nor a header.
+fun webCookieValueValid(value: string): bool {
+    for (byte in value) {
+        val octet = byte == 33 || (byte >= 35 && byte <= 43) || (byte >= 45 && byte <= 58) || (byte >= 60 && byte <= 91) || (byte >= 93 && byte <= 126)
+        if (!octet) return false
+    }
+    true
+}
+
+// The Set-Cookie value for a cookie, or "" when it cannot be written as one: a name that is not a token, a value that is not cookie-octets
+// (percent-encode or base64url a value that may hold other bytes), a SameSite other than Strict, Lax or None, or None without Secure
+// (which browsers refuse). Put a non-empty result in a Set-Cookie header.
 fun webCookieHeader(
     name: string,
     value: string,
@@ -190,6 +215,9 @@ fun webCookieHeader(
     secure: bool = true,
     sameSite: string = "Lax"
 ): string {
+    if (!webCookieNameValid(name) || !webCookieValueValid(value)) return ""
+    if (sameSite != "Strict" && sameSite != "Lax" && sameSite != "None") return ""
+    if (sameSite == "None" && !secure) return ""
     var output = "$name=$value; Path=/; HttpOnly; SameSite=$sameSite; Max-Age=$maximumAgeSeconds"
     if (secure) output = "$output; Secure"
     output
