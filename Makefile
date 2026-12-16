@@ -11,6 +11,7 @@ check:
 	build/build-source; test $$? -eq 42
 	$(COMPILER) build tests/integrations.ab -o build/integrations --fast --no-cache
 	build/integrations; test $$? -eq 42
+	bash tests/consumer.sh "$(COMPILER)"
 
 example:
 	mkdir -p build

@@ -7,8 +7,15 @@ groups, middleware, authentication boundaries, and backend integrations.
 
 ## Current API
 
+Use `/basic` for routes, middleware, health checks, observability and RPC.
+It needs no native grants. Run `ablac package update` after adding the
+import. The resolver also follows the package entry, so the lock includes
+the three service clients even when your app only compiles the basic modules.
+
 ```abla
-import github("AndreBaltazar8/abla-web")
+import github("AndreBaltazar8/abla-web/basic")
+import "abla/http"
+import "abla/sys/linux/net"
 import "abla/http/event"
 
 fun profile(context: WebContext): HttpResponse = webJson(
@@ -109,8 +116,22 @@ response promoted to the connection output queue.
 
 ## Service integrations
 
-The committed dependency locks pin the official Abla clients, and the package
-exposes small service-level adapters:
+The original `import github("AndreBaltazar8/abla-web")` includes the basic
+modules and all three adapters. With the current clients, even an app that
+only uses routes through that import must approve all three clients. To
+use the adapters, review the revisions in your app’s `abla.lock` and add
+these lines to the app’s root `abla.toml`:
+
+```toml
+[dependencyCompileCapabilities]
+abla-postgres = ["trusted.native"]
+abla-redis = ["trusted.native"]
+abla-nats = ["trusted.native"]
+```
+
+These grants allow the clients to define trusted runtime helpers. The app
+doesn't need to add `trusted.native` to its own `compileCapabilities`.
+The adapters provide the following services:
 
 - `WebPostgresPool` keeps a bounded round-robin set of authenticated wire
   sessions and runs idempotent migration statements;
@@ -132,15 +153,14 @@ make check
 make example
 ```
 
-To intentionally update dependencies, run:
+The tests and example share the root manifest and lock. To intentionally
+update dependencies, run:
 
 ```sh
 ../ablac/build/ablac package update --project .
-../ablac/build/ablac package update --project tests
 ```
 
-Ordinary builds consume committed locks; they do not contact GitHub or silently
-advance dependencies. Applications importing Abla Web also pin its transitive
-clients in the application's own lock.
+Ordinary builds use the locked revisions and can fetch missing packages.
+Applications importing Abla Web pin its transitive clients in their own lock.
 
 Licensed under the Mozilla Public License 2.0.
