@@ -28,14 +28,12 @@ class WebContext(
 fun WebContext.state(name: string): string {
     var result = ""
     var local = this.locals
-    while (result == "" && local != null) {
-        val available = local
-        if (available != null) {
-            if (available.name == name && available.kind == 1) {
-                result = available.stringValue
-            }
-            local = available.previous
+    while (result == "") {
+        val available = local ?? break
+        if (available.name == name && available.kind == 1) {
+            result = available.stringValue
         }
+        local = available.previous
     }
     var index = 0
     val state = this.state
@@ -51,12 +49,10 @@ fun WebContext.state(name: string): string {
 fun WebContext.hasLocal(name: string): bool {
     var found = false
     var local = this.locals
-    while (!found && local != null) {
-        val available = local
-        if (available != null) {
-            if (available.name == name) found = true
-            local = available.previous
-        }
+    while (!found) {
+        val available = local ?? break
+        if (available.name == name) found = true
+        local = available.previous
     }
     var index = 0
     val state = this.state
@@ -84,15 +80,13 @@ fun WebContext.intLocal(name: string, fallback: int = 0): int {
     var result = fallback
     var found = false
     var local = this.locals
-    while (!found && local != null) {
-        val available = local
-        if (available != null) {
-            if (available.name == name && available.kind == 2) {
-                result = available.intValue
-                found = true
-            }
-            local = available.previous
+    while (!found) {
+        val available = local ?? break
+        if (available.name == name && available.kind == 2) {
+            result = available.intValue
+            found = true
         }
+        local = available.previous
     }
     result
 }
@@ -107,15 +101,13 @@ fun WebContext.boolLocal(name: string, fallback: bool = false): bool {
     var result = fallback
     var found = false
     var local = this.locals
-    while (!found && local != null) {
-        val available = local
-        if (available != null) {
-            if (available.name == name && available.kind == 3) {
-                result = available.boolValue
-                found = true
-            }
-            local = available.previous
+    while (!found) {
+        val available = local ?? break
+        if (available.name == name && available.kind == 3) {
+            result = available.boolValue
+            found = true
         }
+        local = available.previous
     }
     result
 }
@@ -128,14 +120,12 @@ fun WebContext.withBoolLocal(name: string, value: bool): WebContext = WebContext
 
 fun WebContext.jsonLocal(name: string): Json {
     var local = this.locals
-    while (local != null) {
-        val available = local
-        if (available != null) {
-            if (available.name == name && available.kind == 4) {
-                return available.jsonValue
-            }
-            local = available.previous
+    while (true) {
+        val available = local ?? break
+        if (available.name == name && available.kind == 4) {
+            return available.jsonValue
         }
+        local = available.previous
     }
     jsonNull()
 }
