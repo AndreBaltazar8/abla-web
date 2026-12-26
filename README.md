@@ -56,6 +56,8 @@ handler. Each `with*Local` call returns an enriched context for `next`; the
 caller's context is unchanged and cannot observe locals created downstream.
 The no-escape fast router keeps its allocation-free context.
 
+For this handler, import `abla/json` alongside `abla/http` and `abla-web/basic`.
+
 ```abla
 fun authenticate(token: string): WebAuthResult = WebAuthResult(
     true,
@@ -88,9 +90,14 @@ backpressure, idle deadlines, and graceful draining.
 Services whose handlers do not retain request data can opt into a whole-request
 allocation region. The compiler infers the callable effect from ordinary Abla
 functions and their transitive calls; application code does not need to repeat
-an annotation:
+an annotation.
 
 ```abla
+import github("AndreBaltazar8/abla-web/basic")
+import "abla/http"
+import "abla/sys/linux/net"
+import "abla/http/event"
+
 fun plaintext(context: WebContext): HttpResponse =
     httpText("hello, world!\n")
 
