@@ -6,6 +6,7 @@ import "../src/observability.ab"
 import "../src/rpc.ab"
 import "../src/health.ab"
 import "abla/http"
+import "abla/sys/linux/net"
 import "abla/text"
 
 fun traceGlobal(context: WebContext, next: WebNext): HttpResponse {
@@ -247,7 +248,8 @@ fun main: int {
         scoped.status == 200 && scoped.body == "user-7:Andre" &&
         scopedRejected.status == 401 &&
         csrfRejected.status == 403 &&
-        csrfRejected.header("X-Request-Id") == "request-16") 42 else 1
+        csrfRejected.header("X-Request-Id") == "request-16" &&
+        capturesKeepPeer()) 42 else 1
 }
 
 // /ready lists the checks and their detail text only for a registry made with detailed = true.
@@ -256,4 +258,24 @@ fun detailedReady(): bool {
     detailed.add("database", databaseReady)
     val body = detailed.ready(WebContext(httpGet("/health/ready"), null)).body
     body.contains("database") && body.contains("connected")
+}
+
+fun peerAndId(context: WebContext): HttpResponse {
+    val peer = context.request.peerAddress
+    httpText(if (peer == null) "none" else "${peer.address}:${peer.port}/${context.parameter("id")}")
+}
+
+// A route that captures path parameters still sees the socket's peer.
+fun capturesKeepPeer(): bool {
+    val request = httpRequestWithAddress(httpGet("/orders/42"), SocketPeerAddress("192.0.2.7", 5555, 2))
+    val app = webApp()
+    app.get("/orders/:id", peerAndId)
+    val scoped = webScopedApp()
+    scoped.get("/orders/:id", peerAndId)
+    val direct = webNoEscapeApp()
+    direct.get("/orders/:id", peerAndId)
+    val expected = "192.0.2.7:5555/42"
+    app.dispatch(request).body == expected && scoped.dispatch(request).body == expected &&
+        direct.dispatch(request).body == expected &&
+        webNoEscapeRoute(request, "GET", "/orders/:id", peerAndId).body == expected
 }

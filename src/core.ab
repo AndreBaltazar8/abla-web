@@ -530,7 +530,8 @@ fun WebApp.dispatch(request: HttpRequest): HttpResponse {
             request.headers,
             request.body,
             availableMatch.names,
-            availableMatch.values
+            availableMatch.values,
+            request.peerAddress
         )
     }
     val context = WebContext(routed, null, null)
@@ -620,7 +621,8 @@ noescape fun WebScopedApp.dispatch(request: HttpRequest): HttpResponse {
             request.headers,
             request.body,
             availableMatch.names,
-            availableMatch.values
+            availableMatch.values,
+            request.peerAddress
         )
     }
     val missingStatus = if (pathMatched) 405 else 404
@@ -682,7 +684,8 @@ noescape fun WebNoEscapeApp.dispatch(request: HttpRequest): HttpResponse {
             request.headers,
             request.body,
             availableMatch.names,
-            availableMatch.values
+            availableMatch.values,
+            request.peerAddress
         )
     }
     var response = if (selected < 0) {
@@ -732,7 +735,8 @@ noescape fun webNoEscapeRoute(
                 request.headers,
                 request.body,
                 availableMatch.names,
-                availableMatch.values
+                availableMatch.values,
+                request.peerAddress
             )
         }
         val response = handler(WebContext(routed, null, null))
