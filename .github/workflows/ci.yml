@@ -1,0 +1,22 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: AndreBaltazar8/setup-abla@a866a608a72046d46203633dd28726ef284611da
+        with:
+          version: '0.2.110'
+      - name: Run framework and consumer tests
+        run: make check COMPILER=ablac
