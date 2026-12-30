@@ -144,6 +144,7 @@ private fun cookieHeaderChecks(): bool {
 fun main: int {
     if (!jsonLocalsAtCompileTime || !jsonLocalChecks()) return 2
     if (!cookieHeaderChecks()) return 3
+    if (!singleMiddlewareChecks()) return 4
     val app = webApp()
     app.use(webMiddleware("trace-global", traceGlobal))
     app.use(webRequestIdentity(requestIdentity))
@@ -278,4 +279,61 @@ fun capturesKeepPeer(): bool {
     app.dispatch(request).body == expected && scoped.dispatch(request).body == expected &&
         direct.dispatch(request).body == expected &&
         webNoEscapeRoute(request, "GET", "/orders/:id", peerAndId).body == expected
+}
+
+var savedNext: WebNext? = null
+var terminalCalls = 0
+
+fun repeatNext(context: WebContext, next: WebNext): HttpResponse {
+    savedNext = next
+    val first = next.run(context.withLocal("tag", "a"))
+    val second = next.run(context.withLocal("tag", "b"))
+    httpText(first.body + second.body, second.status)
+}
+
+fun tagged(context: WebContext): HttpResponse {
+    terminalCalls += 1
+    httpText(context.local("tag") + context.parameter("id"))
+}
+
+fun stopHere(context: WebContext, next: WebNext): HttpResponse = httpText("stopped", 403)
+
+fun replacement(context: WebContext): HttpResponse = httpText("new")
+
+// The current callback is fixed at dispatch, while the terminal still
+// looks up the selected route whenever the middleware calls next.
+val editingApp = webApp()
+fun editDuringDispatch(context: WebContext, next: WebNext): HttpResponse {
+    editingApp.use(webMiddleware("later", stopHere))
+    editingApp.routes[0] = WebRoute("GET", "/edit", [], replacement)
+    next.run(context)
+}
+
+fun singleMiddlewareChecks(): bool {
+    val app = webApp()
+    app.use(webMiddleware("repeat", repeatNext))
+    app.get("/orders/:id", tagged)
+    val hit = app.dispatch(httpGet("/orders/9"))
+    if (hit.body != "a9b9" || terminalCalls != 2) return false
+    val kept = savedNext ?? return false
+    val other = WebContext(httpGet("/other"), null).withLocal("tag", "later")
+    if (kept.run(other).body != "later" || terminalCalls != 3) return false
+    val head = app.dispatch(httpRequest("HEAD", "/orders/9"))
+    if (head.status != 200 || head.body != "" || terminalCalls != 5) return false
+    if (app.dispatch(httpRequest("POST", "/orders/9")).status != 405 ||
+        app.dispatch(httpGet("/missing")).status != 404) return false
+    val groupApp = webApp()
+    val group = groupApp.group("/g")
+    group.use(webMiddleware("repeat", repeatNext))
+    group.get("/:id", tagged)
+    if (groupApp.dispatch(httpGet("/g/7")).body != "a7b7" || terminalCalls != 7) return false
+    val stopped = webApp()
+    stopped.get("/stop", tagged)
+    stopped.use(webMiddleware("stop", stopHere))
+    if (stopped.dispatch(httpGet("/stop")).status != 403 || terminalCalls != 7) return false
+    editingApp.get("/edit", tagged)
+    editingApp.use(webMiddleware("edit", editDuringDispatch))
+    if (editingApp.dispatch(httpGet("/edit")).body != "new") return false
+    val denied = editingApp.dispatch(httpGet("/edit"))
+    denied.status == 403 && denied.body == "stopped" && terminalCalls == 7
 }
