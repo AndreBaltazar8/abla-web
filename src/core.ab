@@ -276,6 +276,31 @@ fun WebRouteGroup.use(middleware: WebMiddleware): WebRouteGroup {
     this
 }
 
+// Zero lets a hand-built route or a leading parameter through. Otherwise
+// compare the first segment's length, up to two bytes and whether another
+// segment follows. Truncated lengths can only admit extra candidates.
+// Methods cannot reject paths here: a different method may still mean 405.
+private fun webFirstSegmentKey(path: string): int {
+    val slash = textFindByte(path, 47, 1, path.size)
+    val end = if (slash < 0) path.size else slash
+    val first = if (end > 1) path[1] else 0
+    val second = if (end > 2) path[2] else 0
+    ((end & 65535) << 24) | (first << 16) | (second << 8) | (if (slash < 0) 1 else 2)
+}
+
+// Above bit 39, zero means a capture can end in any byte.
+private fun webPathKey(pattern: string): int {
+    if (pattern.size > 1 && pattern[1] == 58) return 0
+    val last = pattern.lastIndexOf("/") + 1
+    val key = webFirstSegmentKey(pattern)
+    if (last < pattern.size && pattern[last] == 58) return key
+    key | ((pattern[pattern.size - 1] + 1) << 40)
+}
+
+// Keep the key with the immutable pattern. Replacing an array element
+// replaces its key too, even if the caller changes routes during dispatch.
+private val WebRoute.webRejectKey: int = 0
+
 // A literal can only win the equality check. With one capture, the
 // pattern fixes both ends of the value. Keep the plan on the route so
 // reordering or replacing public routes never reuses a stale plan.
@@ -288,6 +313,7 @@ private fun webRegisteredRoute(
     handler: (WebContext) -> HttpResponse
 ): WebRoute {
     var route = WebRoute(method, pattern, middleware, handler)
+    route.webRejectKey = webPathKey(pattern)
     val marker = pattern.indexOf("/:")
     if (marker < 0) route.webPathPlan = WebPathPlan("", "", "")
     else {
@@ -535,6 +561,21 @@ private fun WebApp.terminalFor(selected: int, pathMatched: bool): (WebContext) -
     }
 }
 
+// Only skip impossible paths. Check the first candidate in registration
+// order with the full matcher, including raw escapes and empty segments.
+private @noinline fun webSkipRejected(
+    routes: array<WebRoute>, start: int, key: int, withTail: int
+): int {
+    val count = routes.size
+    var i = start
+    while (i < count) {
+        val candidate = routes[i].webRejectKey
+        if (candidate == 0 || candidate == key || candidate == withTail) break
+        i += 1
+    }
+    i
+}
+
 fun WebApp.dispatch(request: HttpRequest): HttpResponse {
     var selected = -1
     var selectedMatch: HttpPathMatch? = null
@@ -544,7 +585,18 @@ fun WebApp.dispatch(request: HttpRequest): HttpResponse {
     var index = 0
     val path = request.path
     val absolute = path.size > 0 && path[0] == 47
+    var key = 0
+    var withTail = 0
     while (index < this.routes.size && selected < 0) {
+        // First hits and short chains need no request key.
+        if (index == 1 && absolute && this.routes.size > 5) {
+            key = webFirstSegmentKey(path)
+            withTail = key | ((path[path.size - 1] + 1) << 40)
+        }
+        if (key != 0) {
+            index = webSkipRejected(this.routes, index, key, withTail)
+            if (index == this.routes.size) break
+        }
         val route = this.routes[index]
         // Exact equality takes precedence even for a literal colon in the path.
         var matches = route.pattern == path

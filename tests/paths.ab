@@ -1,3 +1,4 @@
+import "abla/array"
 import "../src/core.ab"
 import "abla/http"
 import "abla/io"
@@ -36,7 +37,7 @@ fun reference(app: WebApp, request: HttpRequest): HttpResponse {
 }
 
 fun agrees(app: WebApp, path: string): bool {
-    for (method in ["GET", "POST", "HEAD", "DELETE"]) {
+    for (method in ["GET", "POST", "HEAD", "OPTIONS", "DELETE"]) {
         val request = HttpRequest(method, path, "", [], "", ["prior"], ["kept"])
         val expected = reference(app, request)
         val got = app.dispatch(request)
@@ -55,6 +56,7 @@ fun keep(context: WebContext): HttpResponse {
 }
 
 fun main: int {
+    if (!overlappingRoutes() || !changedRoutes()) return 20
     val app = webApp()
     app.post("/orders/fixed/items", literal)
     app.get("/orders/:id/items", describe)
@@ -101,4 +103,54 @@ fun main: int {
     if (app.dispatch(hit).status != 404 || app.dispatch(httpGet("/other/new")).body != "new") return 10
     println("web paths ok")
     42
+}
+
+private fun overlappingRoutes(): bool {
+    val app = webApp()
+    var seed = 924827
+    for (i in 0 until 200) {
+        seed = (seed * 1664525 + 1013904223) & 2147483647
+        val group = (seed / 256) % 18
+        val fixed = "/a$group/fixed"
+        val kind = (seed / 32) % 5
+        val path = if (kind == 0) fixed
+            else if (kind == 1) "/a$group/:id"
+            else if (kind == 2) "/a$group/:one/:two"
+            else if (kind == 3) "/:name/fixed" else "/a$group/"
+        val method = if (seed % 5 == 0) "HEAD" else if (seed % 3 == 0) "POST" else "GET"
+        if (kind == 0) app.route(method, path, literal) else app.route(method, path, describe)
+    }
+    for (group in 0 until 18) {
+        for (tail in ["fixed", "p%2Fx", "", "a//", "a/%", "x/y"]) {
+            if (!agrees(app, "/a$group/$tail")) return false
+        }
+    }
+    true
+}
+
+private fun changedRoutes(): bool {
+    val app = webApp()
+    for (i in 0 until 10) app.get("/fixed$i", literal)
+    if (!agrees(app, "/fixed9")) return false
+    app.routes.append(WebRoute("POST", "/other/:x", [], describe))
+    if (!agrees(app, "/other/%2f")) return false
+    // pattern is a val. Editing an entry means replacing the element,
+    // including by a copy with a different pattern at the same index.
+    app.routes[3] = app.routes[3].copy(pattern = "/changed/:id", handler = describe)
+    if (!agrees(app, "/changed/")) return false
+    if (!agrees(app, "/changed/a") || !agrees(app, "/fixed3")) return false
+    val tmp = app.routes[9]
+    app.routes[9] = app.routes[0]
+    app.routes[0] = tmp
+    if (!agrees(app, "/fixed9")) return false
+    app.routes.removeAt(2)
+    if (!agrees(app, "/fixed8")) return false
+    app.get("/x/:v", describe)
+    app.get("/x/fixed", literal)
+    if (!agrees(app, "/x/fixed")) return false
+    app.routes.append(WebRoute("OPTIONS", "/x/:id", [], describe))
+    if (!agrees(app, "/x/fixed")) return false
+    app.routes[0] = WebRoute("GET", "/z/:w", [], describe)
+    if (!agrees(app, "/z/new")) return false
+    true
 }

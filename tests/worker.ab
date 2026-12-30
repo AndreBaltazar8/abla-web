@@ -17,6 +17,7 @@ fun worker(): int {
     app.use(webMiddleware("gate", gate))
     app.get("/ready", literal)
     app.get("/blocked", literal)
+    for (i in 0 until 6) app.get("/worker$i", literal)
     app.get("/one/:id", one)
     app.get("/two/:id/:part", two)
     app.group("/api").get("/group/:id", one)
