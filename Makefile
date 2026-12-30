@@ -7,6 +7,8 @@ check:
 	mkdir -p build
 	$(COMPILER) build tests/framework.ab -o build/framework --fast --no-cache
 	build/framework; test $$? -eq 42
+	$(COMPILER) build tests/paths.ab -o build/paths --fast --no-cache
+	build/paths; test $$? -eq 42
 	$(COMPILER) build tests/build_source.ab -o build/build-source --fast --no-cache
 	build/build-source; test $$? -eq 42
 	$(COMPILER) build tests/integrations.ab -o build/integrations --fast --no-cache

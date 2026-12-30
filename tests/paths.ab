@@ -1,0 +1,104 @@
+import "../src/core.ab"
+import "abla/http"
+import "abla/io"
+import "abla/text"
+
+fun describe(context: WebContext): HttpResponse {
+    val request = context.request
+    var body = "matched"
+    for (i in 0 until request.parameterNames.size) {
+        body = body + "|" + request.parameterNames[i] + "=" + request.parameterValues[i]
+    }
+    httpText(body, 201)
+}
+
+fun literal(context: WebContext): HttpResponse = httpText("literal", 202)
+
+// Reference dispatch for these middleware-free tables. Always use the old
+// matcher, including its raw percent escapes and equality shortcut.
+fun reference(app: WebApp, request: HttpRequest): HttpResponse {
+    var found = false
+    for (route in app.routes) {
+        val match = httpMatchPath(route.pattern, request.path)
+        if (!match.matched) continue
+        found = true
+        val head = request.method == "HEAD" && route.method == "GET"
+        if (!head && route.method != request.method) continue
+        val handler = route.handler
+        val routed = if (match.names.size == 0) request else HttpRequest(
+            request.method, request.path, request.query, request.headers, request.body,
+            match.names, match.values, request.peerAddress
+        )
+        val response = handler(WebContext(routed, null))
+        return if (head) HttpResponse(response.status, response.headers, "") else response
+    }
+    if (found) httpText("method not allowed", 405) else httpText("not found", 404)
+}
+
+fun agrees(app: WebApp, path: string): bool {
+    for (method in ["GET", "POST", "HEAD", "DELETE"]) {
+        val request = HttpRequest(method, path, "", [], "", ["prior"], ["kept"])
+        val expected = reference(app, request)
+        val got = app.dispatch(request)
+        if (got.body != expected.body || got.status != expected.status) {
+            println("dispatch differs for $method $path")
+            return false
+        }
+    }
+    true
+}
+
+var retained: HttpRequest? = null
+fun keep(context: WebContext): HttpResponse {
+    if (retained == null) retained = context.request
+    httpText(context.parameter("id"))
+}
+
+fun main: int {
+    val app = webApp()
+    app.post("/orders/fixed/items", literal)
+    app.get("/orders/:id/items", describe)
+    app.get("/orders/fixed/items", literal)
+    app.get("/literal", literal)
+    app.get("/x/:", describe)
+    app.get("/y/:id/", describe)
+    app.get("/two/:id/:id", describe)
+    app.get("/star/*", literal)
+    app.get("/static:colon", literal)
+    app.get("/", literal)
+    for (part in ["", "fixed", ":id", ":", "a/b", "/", "a//b", "*", "é", "a+b",
+                  "%2F", "%2f", "%20", "%", "%ZZ", "%C3%A9", "%00", "%252F"]) {
+        for (path in ["/orders/$part/items", "orders/$part/items", "/orders/$part/items/",
+                      "/x/$part", "/y/$part/", "/y/$part", "/two/$part/b", "/star/$part"]) {
+            if (!agrees(app, path)) return 1
+        }
+    }
+    for (path in ["", "/", "//", "literal", "/literal", "/literal/", "/static:colon",
+                  "/orders/" + "p".repeat(131072) + "/items", "/orders/" + "s/".repeat(2048) + "items"]) {
+        if (!agrees(app, path)) return 2
+    }
+    val prefix = "/segment".repeat(1024)
+    app.get(prefix + "/:tail", describe)
+    if (!agrees(app, prefix + "/x")) return 3
+
+    // Register a nested group after dispatch, then move and replace its route.
+    val group = app.group("/api/").group("v1/")
+    group.get("/orders/:id", keep)
+    val hit = httpGet("/api/v1/orders/first")
+    if (app.dispatch(hit).body != "first") return 4
+    val saved = retained ?? return 5
+    if (app.dispatch(httpGet("/api/v1/orders/second")).body != "second") return 6
+    if (saved.parameter("id") != "first") return 7
+    saved.parameterNames[0] = "changed"
+    saved.parameterValues[0] = "changed"
+    if (app.dispatch(hit).body != "first") return 8
+    val last = app.routes.size - 1
+    val moved = app.routes[last]
+    app.routes[last] = app.routes[0]
+    app.routes[0] = moved
+    if (app.dispatch(hit).body != "first") return 9
+    app.routes[0] = WebRoute("GET", "/other/:id", [], keep)
+    if (app.dispatch(hit).status != 404 || app.dispatch(httpGet("/other/new")).body != "new") return 10
+    println("web paths ok")
+    42
+}

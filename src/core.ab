@@ -1,5 +1,6 @@
 import "abla/http"
 import "abla/json"
+import "abla/text"
 
 class WebState(
     val names: array<string>,
@@ -275,12 +276,47 @@ fun WebRouteGroup.use(middleware: WebMiddleware): WebRouteGroup {
     this
 }
 
+// A literal can only win the equality check. With one capture, the
+// pattern fixes both ends of the value. Keep the plan on the route so
+// reordering or replacing public routes never reuses a stale plan.
+// Directly constructed routes and multiple captures use httpMatchPath.
+private class WebPathPlan(val prefix: string, val name: string, val suffix: string)
+private val webLiteralPath = WebPathPlan("", "", "")
+private val WebRoute.webPathPlan: WebPathPlan? = null
+
+private fun webRegisteredRoute(
+    method: string, pattern: string, middleware: array<WebMiddleware>,
+    handler: (WebContext) -> HttpResponse
+): WebRoute {
+    var route = WebRoute(method, pattern, middleware, handler)
+    val marker = pattern.indexOf("/:")
+    if (marker < 0) route.webPathPlan = webLiteralPath
+    else {
+        val slash = pattern.indexOf("/", marker + 2)
+        val end = if (slash < 0) pattern.size else slash
+        if (pattern.indexOf("/:", end) < 0) {
+            route.webPathPlan = WebPathPlan(
+                pattern.slice(0, marker + 1), pattern.slice(marker + 2, end),
+                pattern.slice(end, pattern.size)
+            )
+        }
+    }
+    route
+}
+
+private fun WebPathPlan.matches(path: string): bool {
+    if (this.prefix.size == 0 || path.size < this.prefix.size + this.suffix.size) return false
+    if (!path.startsWith(this.prefix) || !path.endsWith(this.suffix)) return false
+    // Empty values are valid. Only a raw slash ends a segment.
+    textFindByte(path, 47, this.prefix.size, path.size - this.suffix.size) < 0
+}
+
 fun WebApp.route(
     method: string,
     pattern: string,
     handler: (WebContext) -> HttpResponse
 ): WebApp {
-    this.routes.append(WebRoute(method, webJoinPath("", pattern), [], handler))
+    this.routes.append(webRegisteredRoute(method, webJoinPath("", pattern), [], handler))
     this
 }
 
@@ -352,7 +388,7 @@ fun WebRouteGroup.route(
         routeMiddleware.append(this.middleware[index])
         index = index + 1
     }
-    this.app.routes.append(WebRoute(
+    this.app.routes.append(webRegisteredRoute(
         method,
         webJoinPath(this.prefix, pattern),
         routeMiddleware,
@@ -503,48 +539,56 @@ private fun WebApp.terminalFor(selected: int, pathMatched: bool): (WebContext) -
 fun WebApp.dispatch(request: HttpRequest): HttpResponse {
     var selected = -1
     var selectedMatch: HttpPathMatch? = null
+    var captured: WebPathPlan? = null
     var pathMatched = false
     var exactMethod = false
     var index = 0
+    val path = request.path
+    val absolute = path.size > 0 && path[0] == 47
     while (index < this.routes.size && selected < 0) {
         val route = this.routes[index]
-        if (route.pattern == request.path) {
-            pathMatched = true
-            val exact = route.method == request.method
-            val headFallback = request.method == "HEAD" && route.method == "GET"
-            if (exact || headFallback) {
-                selected = index
-                exactMethod = exact
-            }
-        } else {
-            val matched = httpMatchPath(route.pattern, request.path)
-            if (matched.matched) {
-                pathMatched = true
-                val exact = route.method == request.method
-                val headFallback = request.method == "HEAD" &&
-                    route.method == "GET"
-                if (exact || headFallback) {
-                    selected = index
-                    selectedMatch = matched
-                    exactMethod = exact
-                }
+        // Exact equality takes precedence even for a literal colon in the path.
+        var matches = route.pattern == path
+        var plan: WebPathPlan? = null
+        var fallback: HttpPathMatch? = null
+        if (!matches) {
+            val prepared = if (absolute) route.webPathPlan else null
+            if (prepared != null) {
+                matches = prepared.matches(path)
+                plan = prepared
+            } else {
+                val result = httpMatchPath(route.pattern, path)
+                matches = result.matched
+                fallback = result
             }
         }
-        index = index + 1
+        if (matches) {
+            pathMatched = true
+            val exact = route.method == request.method
+            if (exact || (request.method == "HEAD" && route.method == "GET")) {
+                selected = index
+                exactMethod = exact
+                selectedMatch = fallback
+                captured = plan
+            }
+        }
+        index += 1
     }
     var routed = request
+    val hit = captured
     val availableMatch = selectedMatch
-    if (selected >= 0 && availableMatch != null &&
-        availableMatch.names.size > 0) {
+    // Public arrays are mutable and may outlive this request. Only the
+    // winning route needs them, and they must be fresh on every dispatch.
+    if (hit != null) {
         routed = HttpRequest(
-            request.method,
-            request.path,
-            request.query,
-            request.headers,
-            request.body,
-            availableMatch.names,
-            availableMatch.values,
+            request.method, path, request.query, request.headers, request.body,
+            [hit.name], [path.slice(hit.prefix.size, path.size - hit.suffix.size)],
             request.peerAddress
+        )
+    } else if (availableMatch != null && availableMatch.names.size > 0) {
+        routed = HttpRequest(
+            request.method, path, request.query, request.headers, request.body,
+            availableMatch.names, availableMatch.values, request.peerAddress
         )
     }
     val context = WebContext(routed, null, null)
