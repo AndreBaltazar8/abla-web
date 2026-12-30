@@ -9,6 +9,8 @@ check:
 	build/framework; test $$? -eq 42
 	$(COMPILER) build tests/paths.ab -o build/paths --fast --no-cache
 	build/paths; test $$? -eq 42
+	$(COMPILER) build tests/worker.ab -o build/worker --fast --no-cache
+	build/worker; test $$? -eq 42
 	$(COMPILER) build tests/build_source.ab -o build/build-source --fast --no-cache
 	build/build-source; test $$? -eq 42
 	$(COMPILER) build tests/integrations.ab -o build/integrations --fast --no-cache

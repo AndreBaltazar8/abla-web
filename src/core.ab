@@ -281,7 +281,6 @@ fun WebRouteGroup.use(middleware: WebMiddleware): WebRouteGroup {
 // reordering or replacing public routes never reuses a stale plan.
 // Directly constructed routes and multiple captures use httpMatchPath.
 private class WebPathPlan(val prefix: string, val name: string, val suffix: string)
-private val webLiteralPath = WebPathPlan("", "", "")
 private val WebRoute.webPathPlan: WebPathPlan? = null
 
 private fun webRegisteredRoute(
@@ -290,7 +289,7 @@ private fun webRegisteredRoute(
 ): WebRoute {
     var route = WebRoute(method, pattern, middleware, handler)
     val marker = pattern.indexOf("/:")
-    if (marker < 0) route.webPathPlan = webLiteralPath
+    if (marker < 0) route.webPathPlan = WebPathPlan("", "", "")
     else {
         val slash = pattern.indexOf("/", marker + 2)
         val end = if (slash < 0) pattern.size else slash

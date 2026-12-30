@@ -1,0 +1,45 @@
+import "../src/basic.ab"
+import "abla/http"
+import "abla/http/event"
+import "abla/net"
+
+fun literal(c: WebContext): HttpResponse = httpText("ready")
+fun one(c: WebContext): HttpResponse = httpText(c.parameter("id"))
+fun two(c: WebContext): HttpResponse = httpText(c.parameter("id") + c.parameter("part"))
+
+fun gate(c: WebContext, next: WebNext): HttpResponse {
+    if (c.request.path == "/blocked") return httpText("blocked", 403)
+    next.run(c)
+}
+
+fun worker(): int {
+    val app = webApp()
+    app.use(webMiddleware("gate", gate))
+    app.get("/ready", literal)
+    app.get("/blocked", literal)
+    app.get("/one/:id", one)
+    app.get("/two/:id/:part", two)
+    app.group("/api").get("/group/:id", one)
+    if (app.dispatch(httpGet("/ready")).body != "ready") return 1
+    if (app.dispatch(httpGet("/one/a")).body != "a") return 2
+    if (app.dispatch(httpGet("/two/a/b")).body != "ab") return 3
+    if (app.dispatch(httpGet("/api/group/c")).body != "c") return 4
+    if (app.dispatch(httpGet("/blocked")).status != 403) return 5
+
+    val scoped = webScopedApp()
+    scoped.get("/scoped/:id", one)
+    if (scoped.dispatch(httpGet("/scoped/d")).body != "d") return 6
+
+    // run() watches process-wide signals. Workers drive the loop with step().
+    val handle = { request: HttpRequest -> webDispatch(app, request) }
+    val server = httpEventServerHandler(handle, ipv4Loopback(0))
+    if (server.listenError() != 0) return 7
+    server.step(0)
+    server.stop()
+    42
+}
+
+fun main: int {
+    val child = thread { worker() }
+    await child
+}
