@@ -487,6 +487,19 @@ noescape fun webInvokeScopedMiddleware(
     }
 }
 
+// Keep the route search locals out of the closure. A missing route
+// has a fixed answer, but middleware can replace a matched handler.
+private fun WebApp.terminalFor(selected: int, pathMatched: bool): (WebContext) -> HttpResponse {
+    if (selected < 0) {
+        if (pathMatched) return { context: WebContext -> httpText("method not allowed", 405) }
+        return { context: WebContext -> httpText("not found", 404) }
+    }
+    { context: WebContext ->
+        val handler = this.routes[selected].handler
+        handler(context)
+    }
+}
+
 fun WebApp.dispatch(request: HttpRequest): HttpResponse {
     var selected = -1
     var selectedMatch: HttpPathMatch? = null
@@ -544,15 +557,7 @@ fun WebApp.dispatch(request: HttpRequest): HttpResponse {
         val handler = this.routes[selected].handler
         handler(context)
     } else {
-        val terminal = { terminalContext: WebContext ->
-            if (selected < 0) {
-                if (pathMatched) httpText("method not allowed", 405)
-                else httpText("not found", 404)
-            } else {
-                val handler = this.routes[selected].handler
-                handler(terminalContext)
-            }
-        }
+        val terminal = this.terminalFor(selected, pathMatched)
         // A single callback is already a snapshot. Capture it before
         // entering user code, but still choose the handler when next runs.
         val localCount = if (selected < 0) 0 else this.routes[selected].middleware.size
