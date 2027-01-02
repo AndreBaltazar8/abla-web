@@ -17,6 +17,6 @@ jobs:
           persist-credentials: false
       - uses: AndreBaltazar8/setup-abla@a866a608a72046d46203633dd28726ef284611da
         with:
-          version: '0.2.110'
+          version: '0.2.117'
       - name: Run framework and consumer tests
         run: make check COMPILER=ablac
