@@ -1,3 +1,4 @@
+import "abla/text"
 import "core.ab"
 import "abla/json"
 import "abla/http"
@@ -103,7 +104,7 @@ fun webBodyLimit(maximumBytes: int): WebMiddleware = webMiddleware(
 
 fun webBearerToken(value: string): string {
     var token = ""
-    if (value.size > 7 && value.slice(0, 7) == "Bearer ") {
+    if (value.size > 7 && value.startsWith("Bearer ")) {
         token = value.slice(7, value.size)
     }
     token
@@ -187,7 +188,7 @@ fun webCookie(header: string, name: string): string {
 fun webCookieNameValid(name: string): bool {
     if (name.size == 0) return false
     for (byte in name) {
-        val token = (byte >= 97 && byte <= 122) || (byte >= 65 && byte <= 90) || (byte >= 48 && byte <= 57) ||
+        val token = asciiIsAlphanumeric(byte) ||
             byte == 45 || byte == 33 || (byte >= 35 && byte <= 39) || byte == 42 || byte == 43 ||
             byte == 46 || (byte >= 94 && byte <= 96) || byte == 124 || byte == 126
         if (!token) return false

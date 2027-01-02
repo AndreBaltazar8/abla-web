@@ -1,3 +1,4 @@
+import "abla/array"
 import "abla/http"
 import "abla/json"
 import "abla/text"
@@ -259,11 +260,7 @@ fun WebApp.group(prefix: string): WebRouteGroup =
 
 fun WebRouteGroup.group(prefix: string): WebRouteGroup {
     val inherited: array<WebMiddleware> = []
-    var index = 0
-    while (index < this.middleware.size) {
-        inherited.append(this.middleware[index])
-        index = index + 1
-    }
+    inherited.appendAll(this.middleware)
     WebRouteGroup(
         this.app,
         webJoinPath(this.prefix, prefix),
@@ -408,11 +405,7 @@ fun WebRouteGroup.route(
     handler: (WebContext) -> HttpResponse
 ): WebRouteGroup {
     val routeMiddleware: array<WebMiddleware> = []
-    var index = 0
-    while (index < this.middleware.size) {
-        routeMiddleware.append(this.middleware[index])
-        index = index + 1
-    }
+    routeMiddleware.appendAll(this.middleware)
     this.app.routes.append(webRegisteredRoute(
         method,
         webJoinPath(this.prefix, pattern),
