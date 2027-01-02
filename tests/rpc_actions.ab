@@ -1,0 +1,4 @@
+// The actions of the service that build_source.ab generates.
+
+@rpc
+fun generatedEcho(payload: string): string = payload

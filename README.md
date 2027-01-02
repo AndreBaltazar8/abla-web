@@ -68,8 +68,7 @@ checks, and compatible `/rpc/:method` routes for existing Abla Mobile clients.
 `webWriteRpcServer` in `src/build.ab` writes a complete event-driven service
 for the imported `@rpc (string) -> string` actions, keeping the typed Abla Mobile
 contract. The file it writes imports Abla Web by path, so it is for a checkout
-beside your app, and it needs `import "abla/http"` and
-`import "abla/sys/linux/net"` added by hand.
+beside your app.
 
 ### Request locals
 

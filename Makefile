@@ -12,7 +12,8 @@ check:
 	$(COMPILER) build tests/worker.ab -o build/worker --fast --no-cache
 	build/worker; test $$? -eq 42
 	$(COMPILER) build tests/build_source.ab -o build/build-source --fast --no-cache
-	build/build-source; test $$? -eq 42
+	build/build-source > build/generated.ab; test $$? -eq 42
+	$(COMPILER) build build/generated.ab -o build/generated --fast --no-cache
 	$(COMPILER) build tests/integrations.ab -o build/integrations --fast --no-cache
 	build/integrations; test $$? -eq 42
 	bash tests/consumer.sh "$(COMPILER)"

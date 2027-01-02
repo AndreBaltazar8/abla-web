@@ -9,7 +9,7 @@ compile fun webRpcServerSource(
     port: int
 ): string {
     val functions = compiler.functionsAnnotated("rpc")
-    var source = "import \"abla/http/event\"\nimport \"$frameworkImport\"\nimport \"$backendImport\" as $backendAlias\n\n"
+    var source = "import \"abla/http\"\nimport \"abla/http/event\"\nimport \"abla/sys/linux/net\"\nimport \"$frameworkImport\"\nimport \"$backendImport\" as $backendAlias\n\n"
     var routes = ""
     var index = 0
     while (index < functions.size) {

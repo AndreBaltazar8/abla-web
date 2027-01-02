@@ -1,27 +1,20 @@
+// Prints the service generated for rpc_actions.ab; `make check` compiles it from build/.
 import "../src/build.ab"
-
-@rpc
-fun generatedEcho(payload: string): string = payload
-
-fun contains(input: string, wanted: string): bool {
-    var found = false
-    var index = 0
-    while (!found && index + wanted.size <= input.size) {
-        if (input.slice(index, index + wanted.size) == wanted) found = true
-        index = index + 1
-    }
-    found
-}
+import "rpc_actions.ab"
+import "abla/io"
 
 val generated = #webRpcServerSource(
-    "backend.ab",
+    "../tests/rpc_actions.ab",
     "backend",
-    "../src/abla-web.ab",
+    "../src/basic.ab",
     9090
 )
 
-fun main: int = if (
-    contains(generated, "api.post(\"/rpc/generatedEcho\"") &&
-    contains(generated, "httpEventServerHandler") &&
-    contains(generated, "ipv4Any(9090)")
-) 42 else 1
+fun main: int {
+    println(generated)
+    if (
+        generated.contains("api.post(\"/rpc/generatedEcho\"") &&
+        generated.contains("httpEventServerHandler") &&
+        generated.contains("ipv4Any(9090)")
+    ) 42 else 1
+}
