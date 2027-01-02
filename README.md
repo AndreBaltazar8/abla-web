@@ -65,10 +65,50 @@ bounded bodies, cookie/session helpers, CSRF protection, callback-backed rate
 limiting, request identity, access logs, metrics hooks, liveness/readiness
 checks, and compatible `/rpc/:method` routes for existing Abla Mobile clients.
 
-`webWriteRpcServer` in `src/build.ab` writes a complete event-driven service
-for the imported `@rpc (string) -> string` actions, keeping the typed Abla Mobile
-contract. The file it writes imports Abla Web by path, so it is for a checkout
-beside your app.
+### Generated RPC service
+
+`webWriteRpcServer` writes a complete event-driven service for the imported
+`@rpc (string) -> string` actions, keeping the typed Abla Mobile contract. Put
+the actions in `src/actions.ab`, a file that holds nothing else:
+
+```abla
+@rpc
+fun greet(name: string): string = "{\"hello\":$name}"
+```
+
+and the generator in `src/generate.ab`:
+
+```abla
+import github("AndreBaltazar8/abla-web/build")
+import "abla/compiler"
+import "actions.ab"
+
+#compilerGrant("filesystem.write")
+#webWriteRpcServer("src/server.ab", "actions.ab", "actions", "github(\"AndreBaltazar8/abla-web/basic\")", 8080)
+
+fun main {}
+```
+
+Writing a file while compiling needs the project's permission as well as the
+`#compilerGrant` line. In `abla.toml`, allow it above any `[table]`, and make the
+generator the entry:
+
+```toml
+compileCapabilities = ["filesystem.write"]
+entry = "src/generate.ab"
+```
+
+Generate the service, then run it:
+
+```sh
+ablac package update
+ablac run
+ablac run src/server.ab
+curl -d '"Ana"' http://127.0.0.1:8080/rpc/greet    # {"hello":"Ana"}
+```
+
+With Abla Web in a checkout beside the app, give the path of its `basic.ab`
+instead of `github(…)`.
 
 ### Request locals
 

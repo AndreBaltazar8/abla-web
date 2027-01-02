@@ -10,11 +10,14 @@ val generated = #webRpcServerSource(
     9090
 )
 
+val packaged = #webRpcServerSource("actions.ab", "actions", "github(\"AndreBaltazar8/abla-web/basic\")", 8080)
+
 fun main: int {
     println(generated)
     if (
         generated.contains("api.post(\"/rpc/generatedEcho\"") &&
         generated.contains("httpEventServerHandler") &&
-        generated.contains("ipv4Any(9090)")
+        generated.contains("ipv4Any(9090)") &&
+        packaged.contains("\nimport github(\"AndreBaltazar8/abla-web/basic\")\n")
     ) 42 else 1
 }

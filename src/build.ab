@@ -1,7 +1,9 @@
 // Compile-time service generator for existing @rpc (string) -> string actions.
 
 import "abla/compiler"
+import "abla/text"
 
+// `frameworkImport` is a path to Abla Web's basic.ab, or `github("AndreBaltazar8/abla-web/basic")` for the package.
 compile fun webRpcServerSource(
     backendImport: string,
     backendAlias: string,
@@ -9,7 +11,8 @@ compile fun webRpcServerSource(
     port: int
 ): string {
     val functions = compiler.functionsAnnotated("rpc")
-    var source = "import \"abla/http\"\nimport \"abla/http/event\"\nimport \"abla/sys/linux/net\"\nimport \"$frameworkImport\"\nimport \"$backendImport\" as $backendAlias\n\n"
+    val framework = if (frameworkImport.startsWith("github(")) frameworkImport else "\"$frameworkImport\""
+    var source = "import \"abla/http\"\nimport \"abla/http/event\"\nimport \"abla/sys/linux/net\"\nimport $framework\nimport \"$backendImport\" as $backendAlias\n\n"
     var routes = ""
     var index = 0
     while (index < functions.size) {
