@@ -1,5 +1,8 @@
 name = "abla-web"
 version = "0.1.0"
+description = "Web application framework: routes, middleware, RPC and service integrations"
+license = "MPL-2.0"
+compiler = ">=0.2.96"
 entry = "src/abla-web.ab"
 
 [dependencyCompileCapabilities]
