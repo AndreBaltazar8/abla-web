@@ -5,12 +5,16 @@ event-driven networking libraries. It complements `abla-mvc`: MVC owns HTML
 views and browser actions, while Abla Web owns service composition, API route
 groups, middleware, authentication boundaries, and backend integrations.
 
-## Current API
+## Start
 
-Use `/basic` for routes, middleware, health checks, observability and RPC.
-It needs no native grants. Run `ablac package update` after adding the
-import. The resolver also follows the package entry, so the lock includes
-the three service clients even when your app only compiles the basic modules.
+With [Abla](https://abla.dev) installed, make a project:
+
+```sh
+ablac new my-service
+cd my-service
+```
+
+Replace `src/main.ab` with this program:
 
 ```abla
 import github("AndreBaltazar8/abla-web/basic")
@@ -37,6 +41,23 @@ fun main: int {
 }
 ```
 
+Lock the package, run the program, and ask it something from another terminal:
+
+```sh
+ablac package update
+ablac run
+curl -i http://127.0.0.1:8080/api/v1/profiles/7    # {"id":"7"}
+```
+
+The program imports `/basic`: routes, middleware, health checks,
+observability and RPC. It needs no native grants. `ablac package add
+AndreBaltazar8/abla-web` writes the whole package's import instead, which needs
+a grant for each of the three service clients ([Service
+integrations](#service-integrations)); change that import to `/basic` if you don't
+use them. The lock lists the three clients either way.
+
+## Routes and middleware
+
 Middleware is ordered, composable, and can short-circuit or wrap downstream
 handlers. Nested groups inherit middleware and prefixes. The first package
 slice includes security headers, CORS/preflight, bearer authentication,
@@ -44,10 +65,11 @@ bounded bodies, cookie/session helpers, CSRF protection, callback-backed rate
 limiting, request identity, access logs, metrics hooks, liveness/readiness
 checks, and compatible `/rpc/:method` routes for existing Abla Mobile clients.
 
-`src/build.ab` can generate a complete event-driven service from imported
-`@rpc (string) -> string` actions. This retains the existing typed Abla Mobile
-contract while moving routing, middleware, health checks, persistent HTTP, and
-backpressure policy into Abla Web.
+`webWriteRpcServer` in `src/build.ab` writes a complete event-driven service
+for the imported `@rpc (string) -> string` actions, keeping the typed Abla Mobile
+contract. The file it writes imports Abla Web by path, so it is for a checkout
+beside your app, and it needs `import "abla/http"` and
+`import "abla/sys/linux/net"` added by hand.
 
 ### Request locals
 
@@ -153,18 +175,20 @@ boundary and choose fail-open or fail-closed behavior explicitly.
 
 ## Development
 
-Build `../ablac`, then run:
+With an installed Abla:
 
 ```sh
-make check
-make example
+make check COMPILER=ablac
+make example COMPILER=ablac
 ```
+
+Without `COMPILER`, both use a built compiler checkout in `../ablac`.
 
 The tests and example share the root manifest and lock. To intentionally
 update dependencies, run:
 
 ```sh
-../ablac/build/ablac package update --project .
+ablac package update --project .
 ```
 
 Ordinary builds use the locked revisions and can fetch missing packages.
